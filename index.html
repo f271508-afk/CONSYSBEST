@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>工程單價分析系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --architectural-color: #bbf7d0;
+        }
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f0fdf4;
+            background-image: 
+                linear-gradient(var(--architectural-color) 1px, transparent 1px),
+                linear-gradient(90deg, var(--architectural-color) 1px, transparent 1px),
+                linear-gradient(rgba(187, 247, 208, 0.3) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(187, 247, 208, 0.3) 1px, transparent 1px);
+            background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+            background-attachment: fixed;
+        }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        
+        @media print {
+            @page { size: A4; margin: 15mm; }
+            body { background: white !important; }
+            .print-hidden { display: none !important; }
+            .print-paper { 
+                box-shadow: none !important; 
+                margin: 0 !important; 
+                padding: 0 !important;
+                width: 100% !important;
+            }
+            input, select { border: none !important; background: transparent !important; color: black !important; -webkit-appearance: none; }
+        }
+
+        input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    </style>
+</head>
+<body class="min-h-screen text-slate-800 flex flex-col">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-white/80 backdrop-blur-md border-b border-green-100 px-8 py-4 flex justify-between items-center sticky top-0 z-20 print-hidden shadow-sm">
+        <div class="flex items-center gap-4">
+            <svg class="text-green-600 w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+            <h1 class="font-black text-2xl tracking-tighter">工程單價分析系統</h1>
+        </div>
+        <div class="flex gap-4">
+            <button onclick="switchView('editor')" id="btn-editor" class="px-6 py-2 rounded-xl font-bold bg-green-600 text-white shadow-md transition-all">分析表</button>
+            <button onclick="switchView('database')" id="btn-database" class="px-6 py-2 rounded-xl font-bold hover:bg-green-50 transition-all">資料庫</button>
+            <button onclick="window.print()" class="p-2 hover:bg-green-50 rounded-xl text-slate-500">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+            </button>
+        </div>
+    </header>
+
+    <main class="flex-1 flex overflow-hidden">
+        <!-- 側邊欄 (分析表清單) -->
+        <aside id="sidebar" class="w-72 bg-white/70 backdrop-blur-md border-r border-green-100 flex flex-col print-hidden shrink-0 transition-all">
+            <div class="p-4 border-b">
+                <button onclick="addProject()" class="w-full py-3 bg-slate-900 text-white rounded-xl flex items-center justify-center gap-2 font-bold shadow-lg hover:bg-slate-800 transition-all">+ 新增工程項目</button>
+            </div>
+            <div id="project-list" class="flex-1 overflow-y-auto p-3 space-y-2">
+                <!-- 工程按鈕動態插入 -->
+            </div>
+        </aside>
+
+        <!-- 內容區 -->
+        <section id="content-area" class="flex-1 overflow-auto p-8 print-paper">
+            <!-- 編輯器視圖 -->
+            <div id="view-editor" class="mx-auto w-full max-w-[210mm] bg-white shadow-2xl p-10 min-h-full rounded-sm print-paper">
+                <h2 class="text-4xl font-black text-center mb-10 text-slate-900">單 價 分 析 表</h2>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 pb-8 border-b-2">
+                    <div class="flex flex-col gap-1">
+                        <label class="font-bold text-slate-400 text-sm uppercase">工項編號</label>
+                        <input type="text" id="proj-code" onkeydown="handleEnter(event)" onblur="updateProjInfo('code', this.value)" class="text-xl font-bold bg-green-50/50 p-3 rounded-lg border focus:border-green-500 outline-none w-full transition-colors">
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <label class="font-bold text-slate-400 text-sm uppercase">工程名稱</label>
+                        <input type="text" id="proj-name" onkeydown="handleEnter(event)" onblur="updateProjInfo('name', this.value)" class="text-xl font-bold bg-green-50/50 p-3 rounded-lg border focus:border-green-500 outline-none w-full transition-colors">
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <label class="font-bold text-slate-400 text-sm uppercase">單位</label>
+                        <input type="text" id="proj-unit" onkeydown="handleEnter(event)" onblur="updateProjInfo('unit', this.value)" class="text-xl font-bold bg-green-50/50 p-3 rounded-lg border focus:border-green-500 outline-none w-full transition-colors">
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-500 border-b-2 border-slate-200 text-sm">
+                                <th class="py-4 px-2 text-left w-12 print-hidden">#</th>
+                                <th class="py-4 px-2 text-left min-w-[220px]">工料說明與規格</th>
+                                <th class="py-4 px-2 text-center w-20">單位</th>
+                                <th class="py-4 px-2 text-right w-24">數量</th>
+                                <th class="py-4 px-2 text-right w-32">單價</th>
+                                <th class="py-4 px-2 text-right w-36">複價</th>
+                                <th class="py-4 px-2 w-12 print-hidden"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="items-body" class="divide-y divide-slate-100">
+                            <!-- 項目動態插入 -->
+                        </tbody>
+                        <tfoot>
+                            <tr class="border-t-4 border-slate-900 bg-slate-50">
+                                <td colspan="5" class="py-8 px-6 text-right font-black text-slate-400 uppercase italic text-xl">合計單價 (TWD)</td>
+                                <td id="total-sum" class="py-8 px-2 text-right font-mono text-3xl font-black text-green-600">0</td>
+                                <td class="print-hidden"></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <button onclick="addItem()" class="mt-8 py-6 border-2 border-dashed border-slate-200 text-slate-400 hover:border-green-400 hover:text-green-600 hover:bg-green-50 w-full rounded-xl flex items-center justify-center gap-3 transition-all font-black print-hidden">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                    新增工料明細
+                </button>
+            </div>
+
+            <!-- 資料庫視圖 -->
+            <div id="view-database" class="hidden mx-auto w-full max-w-[210mm] bg-white rounded-2xl shadow-xl p-10 border border-green-100">
+                <div class="flex justify-between items-center mb-10 pb-8 border-b">
+                    <h2 class="text-3xl font-black text-slate-900">工料資料庫</h2>
+                    <button onclick="addMaterial()" class="bg-green-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-green-700 transition-colors shadow-lg">+ 新增工料</button>
+                </div>
+                <table class="w-full border-collapse">
+                    <thead>
+                        <tr class="bg-slate-900 text-white">
+                            <th class="p-4 text-left rounded-tl-xl">名稱 / 規格內容</th>
+                            <th class="p-4 text-center w-24">單位</th>
+                            <th class="p-4 text-right w-40">預設單價</th>
+                            <th class="p-4 w-20 rounded-tr-xl"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="material-list" class="divide-y divide-slate-100">
+                        <!-- 資料庫動態插入 -->
+                    </tbody>
+                </table>
+                <p class="mt-6 text-sm text-slate-400 italic">提示：在此修改單價將同步更新所有分析表中的引用項目（按 Enter 鍵確認儲存）。</p>
+            </div>
+        </section>
+    </main>
+
+    <!-- 通知標籤 -->
+    <div id="toast" class="fixed bottom-8 right-8 z-50 transition-all duration-500 translate-y-20 opacity-0">
+        <div class="bg-emerald-600 text-white px-6 py-4 rounded-2xl shadow-xl flex items-center gap-3 font-bold">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+            已自動存檔
+        </div>
+    </div>
+
+    <script>
+        // --- 資料初始化 ---
+        let materials = JSON.parse(localStorage.getItem('materials')) || [
+            { id: 'm1', name: '3000psi 混凝土', unit: 'm3', price: 2800 },
+            { id: 'm2', name: '普通工', unit: '工', price: 2200 },
+            { id: 'm3', name: '鋼筋加工與綁紮', unit: 't', price: 25000 }
+        ];
+
+        let projects = JSON.parse(localStorage.getItem('projects')) || [
+            {
+                id: 'p1', code: '03310-01', name: '結構混凝土澆置', unit: 'm3',
+                items: [
+                    { id: 'i1', materialId: 'm1', quantity: 1.05, price: 2800 },
+                    { id: 'i2', materialId: 'm2', quantity: 0.5, price: 2200 }
+                ]
+            }
+        ];
+
+        let currentProjId = projects[0]?.id || null;
+
+        // --- 通用工具 ---
+        function handleEnter(e) {
+            if (e.key === 'Enter') {
+                e.target.blur(); // 觸發失去焦點事件以存檔
+            }
+        }
+
+        // --- 核心運作 ---
+        function render(shouldSave = false) {
+            renderProjectList();
+            renderEditor();
+            renderDatabase();
+            if (shouldSave) {
+                saveData();
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem('materials', JSON.stringify(materials));
+            localStorage.setItem('projects', JSON.stringify(projects));
+            showToast();
+        }
+
+        function showToast() {
+            const toast = document.getElementById('toast');
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => toast.classList.add('translate-y-20', 'opacity-0'), 2000);
+        }
+
+        function switchView(view) {
+            document.getElementById('view-editor').classList.toggle('hidden', view !== 'editor');
+            document.getElementById('view-database').classList.toggle('hidden', view !== 'database');
+            document.getElementById('sidebar').classList.toggle('hidden', view !== 'editor');
+            
+            document.getElementById('btn-editor').className = view === 'editor' ? 'px-6 py-2 rounded-xl font-bold bg-green-600 text-white shadow-md' : 'px-6 py-2 rounded-xl font-bold hover:bg-green-50';
+            document.getElementById('btn-database').className = view === 'database' ? 'px-6 py-2 rounded-xl font-bold bg-green-600 text-white shadow-md' : 'px-6 py-2 rounded-xl font-bold hover:bg-green-50';
+        }
+
+        // --- 分析表功能 ---
+        function renderProjectList() {
+            const list = document.getElementById('project-list');
+            list.innerHTML = projects.map(p => `
+                <button onclick="selectProject('${p.id}')" class="w-full text-left p-4 rounded-xl border transition-all ${currentProjId === p.id ? 'bg-green-100 border-green-200 shadow-sm' : 'border-transparent hover:bg-green-50'}">
+                    <div class="text-xs opacity-50 font-mono mb-1">${p.code}</div>
+                    <div class="font-bold truncate">${p.name}</div>
+                </button>
+            `).join('');
+        }
+
+        function selectProject(id) {
+            currentProjId = id;
+            render(false);
+        }
+
+        function addProject() {
+            const id = 'p' + Date.now();
+            projects.push({ id, code: 'NEW-001', name: '新工項名稱', unit: 'm3', items: [] });
+            currentProjId = id;
+            render(true);
+        }
+
+        function updateProjInfo(field, value) {
+            const proj = projects.find(p => p.id === currentProjId);
+            if (proj && proj[field] !== value) {
+                proj[field] = value;
+                render(true);
+            }
+        }
+
+        function renderEditor() {
+            const proj = projects.find(p => p.id === currentProjId);
+            if (!proj) return;
+
+            document.getElementById('proj-code').value = proj.code;
+            document.getElementById('proj-name').value = proj.name;
+            document.getElementById('proj-unit').value = proj.unit;
+
+            const body = document.getElementById('items-body');
+            body.innerHTML = proj.items.map((item, index) => {
+                const mat = materials.find(m => m.id === item.materialId) || { unit: '-' };
+                return `
+                    <tr class="hover:bg-green-50/30 transition-colors">
+                        <td class="py-4 px-2 text-slate-300 font-mono text-sm print-hidden">${index + 1}</td>
+                        <td class="py-3 px-1">
+                            <select onchange="updateItem('${item.id}', 'materialId', this.value)" class="w-full bg-transparent p-2 font-bold text-xl outline-none appearance-none">
+                                <option value="">-- 選取項目 --</option>
+                                ${materials.map(m => `<option value="${m.id}" ${m.id === item.materialId ? 'selected' : ''}>${m.name}</option>`).join('')}
+                            </select>
+                        </td>
+                        <td class="py-3 px-1 text-center font-bold text-slate-500 text-xl">${mat.unit}</td>
+                        <td class="py-3 px-1">
+                            <input type="number" step="any" value="${item.quantity}" 
+                                onkeydown="handleEnter(event)"
+                                onblur="updateItem('${item.id}', 'quantity', this.value)" 
+                                class="w-full text-right bg-transparent p-2 font-mono font-bold text-xl outline-none">
+                        </td>
+                        <td class="py-3 px-1">
+                            <input type="number" value="${item.price}" 
+                                onkeydown="handleEnter(event)"
+                                onblur="updateItem('${item.id}', 'price', this.value)" 
+                                class="w-full text-right bg-transparent p-2 font-mono font-bold text-green-700 text-xl outline-none">
+                        </td>
+                        <td class="py-5 px-2 text-right font-mono font-bold text-xl">${(item.quantity * item.price).toLocaleString()}</td>
+                        <td class="py-5 px-2 text-center print-hidden">
+                            <button onclick="removeItem('${item.id}')" class="text-slate-200 hover:text-red-500 transition-colors">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            const total = proj.items.reduce((sum, i) => sum + (i.quantity * i.price), 0);
+            document.getElementById('total-sum').innerText = Math.round(total).toLocaleString();
+        }
+
+        function addItem() {
+            const proj = projects.find(p => p.id === currentProjId);
+            if (proj) {
+                proj.items.push({ id: 'i' + Date.now(), materialId: '', quantity: 0, price: 0 });
+                render(true);
+            }
+        }
+
+        function updateItem(itemId, field, value) {
+            const proj = projects.find(p => p.id === currentProjId);
+            const item = proj.items.find(i => i.id === itemId);
+            if (!item) return;
+
+            let changed = false;
+            if (field === 'materialId') {
+                if (item.materialId !== value) {
+                    const mat = materials.find(m => m.id === value);
+                    item.materialId = value;
+                    item.price = mat ? mat.price : 0;
+                    changed = true;
+                }
+            } else {
+                const numVal = parseFloat(value) || 0;
+                if (item[field] !== numVal) {
+                    item[field] = numVal;
+                    changed = true;
+                }
+            }
+
+            if (changed) render(true);
+        }
+
+        function removeItem(itemId) {
+            const proj = projects.find(p => p.id === currentProjId);
+            proj.items = proj.items.filter(i => i.id !== itemId);
+            render(true);
+        }
+
+        // --- 資料庫功能 ---
+        function renderDatabase() {
+            const list = document.getElementById('material-list');
+            list.innerHTML = materials.map(mat => `
+                <tr class="group hover:bg-green-50 transition-colors">
+                    <td class="p-2">
+                        <input value="${mat.name}" 
+                            onkeydown="handleEnter(event)"
+                            onblur="updateMaterialInfo('${mat.id}', 'name', this.value)" 
+                            class="text-xl w-full p-3 font-bold bg-transparent outline-none focus:bg-white rounded-lg">
+                    </td>
+                    <td class="p-2">
+                        <input value="${mat.unit}" 
+                            onkeydown="handleEnter(event)"
+                            onblur="updateMaterialInfo('${mat.id}', 'unit', this.value)" 
+                            class="text-xl w-full p-3 font-bold text-center bg-transparent outline-none focus:bg-white rounded-lg">
+                    </td>
+                    <td class="p-2">
+                        <input type="number" value="${mat.price}" 
+                            onkeydown="handleEnter(event)"
+                            onblur="syncMaterialPrice('${mat.id}', this.value)" 
+                            class="text-xl w-full p-3 font-mono font-bold text-right text-green-600 bg-transparent outline-none focus:bg-white rounded-lg">
+                    </td>
+                    <td class="p-2 text-center">
+                        <button onclick="deleteMaterial('${mat.id}')" class="text-slate-200 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all">
+                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function addMaterial() {
+            materials.push({ id: 'm' + Date.now(), name: '新工料名稱', unit: '單位', price: 0 });
+            render(true);
+        }
+
+        function updateMaterialInfo(id, field, value) {
+            const mat = materials.find(m => m.id === id);
+            if (mat && mat[field] !== value) {
+                mat[field] = value;
+                saveData();
+            }
+        }
+
+        function syncMaterialPrice(id, value) {
+            const priceVal = parseFloat(value) || 0;
+            const mat = materials.find(m => m.id === id);
+            if (mat && mat.price !== priceVal) {
+                mat.price = priceVal;
+
+                // 連動所有分析表
+                projects.forEach(proj => {
+                    proj.items.forEach(item => {
+                        if (item.materialId === id) item.price = priceVal;
+                    });
+                });
+                render(true);
+            }
+        }
+
+        function deleteMaterial(id) {
+            const isUsed = projects.some(p => p.items.some(i => i.materialId === id));
+            if (isUsed) {
+                alert('此工料正被分析表引用，無法刪除！');
+                return;
+            }
+            materials = materials.filter(m => m.id !== id);
+            render(true);
+        }
+
+        // 啟動渲染 (初次不顯示存檔通知)
+        renderProjectList();
+        renderEditor();
+        renderDatabase();
+    </script>
+</body>
+</html>
